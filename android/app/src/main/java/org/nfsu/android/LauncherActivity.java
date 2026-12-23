@@ -51,6 +51,11 @@ public final class LauncherActivity extends Activity {
                 startActivityForResult(intent, PICK_GAME);
             }
         });
+        findViewById(R.id.graphics_settings).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                GraphicsSettingsDialog.show(LauncherActivity.this);
+            }
+        });
 
     }
 

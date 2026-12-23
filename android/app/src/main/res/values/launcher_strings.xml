@@ -11,4 +11,17 @@
     <string name="port_credits_title">Android port</string>
     <string name="port_credits_close">Close</string>
     <string name="port_credits_body">Android port by &lt;a href="https://github.com/cherepavel"&gt;cherepavel&lt;/a&gt;&lt;br&gt;&lt;a href="https://github.com/cherepavel/nfsu1-android/commit/%2$s"&gt;Build %1$s&lt;/a&gt;&lt;br&gt;Repository: &lt;a href="https://github.com/cherepavel/nfsu1-android"&gt;nfsu1-android&lt;/a&gt;&lt;br&gt;&lt;br&gt;Based on the port by &lt;a href="https://github.com/antoxa2584x"&gt;antoxa2584x&lt;/a&gt;&lt;br&gt;&lt;a href="https://github.com/antoxa2584x/nfsu1-sw"&gt;nfsu1-sw&lt;/a&gt;</string>
+
+    <string name="graphics_settings">GRAPHICS COMPATIBILITY</string>
+    <string name="graphics_settings_title">Graphics compatibility</string>
+    <string name="graphics_settings_present_mode">Frame delivery (present mode)</string>
+    <string name="graphics_settings_mode_safe">Safe — FIFO (fixes black screen on Mali/Helio)</string>
+    <string name="graphics_settings_mode_immediate">Fast — IMMEDIATE (old behavior, may black-screen)</string>
+    <string name="graphics_settings_mode_relaxed">Smooth — FIFO_RELAXED</string>
+    <string name="graphics_settings_prerotate">Screen rotation (pre-rotation)</string>
+    <string name="graphics_settings_prerotate_off">Safe — compositor rotation (recommended on Mali/Helio)</string>
+    <string name="graphics_settings_prerotate_on">Native — GPU-side rotation (old behavior)</string>
+    <string name="graphics_settings_save">Save</string>
+    <string name="graphics_settings_save_failed">Could not save settings</string>
+    <string name="graphics_settings_hint">If the game shows sound but a black screen, keep the Safe options and use Restart display (volume-down) in game.</string>
 </resources>

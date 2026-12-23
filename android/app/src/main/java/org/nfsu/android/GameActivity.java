@@ -223,6 +223,12 @@ public final class GameActivity extends SDLActivity {
     }
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                && event.getKeyCode() == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (diagnostics == null) diagnostics = new DiagnosticsOverlay(this);
+            if (diagnostics.attached()) diagnostics.detach(); else diagnostics.attach(mLayout);
+            return true;
+        }
         if (editorToolbar != null) {
             if (event.getAction() == android.view.KeyEvent.ACTION_UP
                     && event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) closeTouchEditor(false);
@@ -303,6 +309,16 @@ public final class GameActivity extends SDLActivity {
     }
 
     private static native void nativeSurfaceChanged(Surface surface, int width, int height);
+
+    // Presentation diagnostics for the on-screen overlay: a snapshot of
+    // plain counters (safe from any thread), the GPU name, and a user-
+    // triggered full display rebuild (surface + swapchain from the live
+    // ANativeWindow). See DiagnosticsOverlay and nv2a_vk_diag.h.
+    static native long[] nativeDiagSnapshot();
+    static native String nativeDiagGpu();
+    public static native void nativeRestartDisplay();
+
+    private DiagnosticsOverlay diagnostics;
 
     @Override
     protected SDLSurface createSDLSurface(Context context) {

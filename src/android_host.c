@@ -25,6 +25,15 @@
 #include "../xboxrecomp/src/kernel/video_layout.h"
 #include "widescreen.h"
 #include <fcntl.h>
+/* Presentation diagnostics: defined in xboxrecomp/src/nv2a_vk/nv2a_vk.c
+ * (Android builds only). Java reads the snapshot through these wrappers. */
+#ifdef __ANDROID__
+#include "../xboxrecomp/src/nv2a_vk/nv2a_vk_diag.h"
+#else
+void nv2a_vk_present_diag(void *out);
+void nv2a_vk_present_diag_gpu(char *name, size_t capacity);
+void nv2a_vk_restart_display(void);
+#endif
 
 int android_host_boot(int argc, char **argv)
 {
@@ -148,6 +157,46 @@ JNIEXPORT void JNICALL Java_org_nfsu_android_GameActivity_nativeSurfaceChanged(
 }
 
 SDL_Window *android_host_window(void) { return host_sdl_window; }
+
+/* Presentation diagnostics for the Java overlay. Read by a Java thread
+ * while the GPU thread renders; every field is a snapshot of plain values,
+ * never pointers into renderer state. */
+JNIEXPORT jstring JNICALL Java_org_nfsu_android_GameActivity_nativeDiagGpu(
+        JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    char name[256] = "";
+    nv2a_vk_present_diag_gpu(name, sizeof name);
+    return (*env)->NewStringUTF(env, name[0] ? name : "unavailable");
+}
+
+JNIEXPORT jlongArray JNICALL Java_org_nfsu_android_GameActivity_nativeDiagSnapshot(
+        JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    Nv2aPresentDiag d;
+    memset(&d, 0, sizeof d);
+    nv2a_vk_present_diag(&d);
+    const jlong values[] = {
+        (jlong)d.flips, (jlong)d.drew, (jlong)d.acquired, (jlong)d.presents,
+        (jlong)d.presents_ok, (jlong)d.acquire_timeouts, (jlong)d.acquire_errors,
+        (jlong)d.present_errors, (jlong)d.swapchain_rebuilds, (jlong)d.surface_rebuilds,
+        (jlong)d.generation, (jlong)d.width, (jlong)d.height,
+        (jlong)d.present_mode, (jlong)d.prerotate, (jlong)d.inited, (jlong)d.headless,
+    };
+    jlongArray array = (*env)->NewLongArray(env, 17);
+    if (array)
+        (*env)->SetLongArrayRegion(env, array, 0, 17, values);
+    return array;
+}
+
+JNIEXPORT void JNICALL Java_org_nfsu_android_GameActivity_nativeRestartDisplay(
+        JNIEnv *env, jclass cls)
+{
+    (void)env; (void)cls;
+    NFS_LOG_WARN("system", "[ANDROID] user requested display restart\n");
+    nv2a_vk_restart_display();
+}
 
 int android_host_acquire_window(AndroidHostWindow *out, int wait)
 {

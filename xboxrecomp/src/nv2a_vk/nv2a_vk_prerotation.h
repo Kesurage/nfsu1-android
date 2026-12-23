@@ -2,9 +2,15 @@
  * orientation. Extents and rectangle coordinates are pixel-edge coordinates. */
 static int present_rotation_requested(const char *property)
 {
-    /* Enabled by default after the installed return/repeat check. Explicit
-     * 0 retains legacy presentation for driver comparisons/recovery. */
-    return !property[0] || !strcmp(property, "1");
+    /* Disabled by default: pre-rotated swapchains are the common denominator
+     * of the Android black-screen reports on tiler GPUs (the compositor
+     * receives rotated buffers it never shows while acquire/present keep
+     * "succeeding"). The legacy compositor-rotated path is what actually
+     * lights the display on those devices. Explicit "1" re-enables native
+     * pre-rotation for driver comparisons; debug.nfsu.prerotate remains
+     * the A/B switch. */
+    if (!property[0] || !strcmp(property, "0")) return 0;
+    return !strcmp(property, "1");
 }
 
 static uint32_t present_rotation(VkSurfaceTransformFlagBitsKHR transform)

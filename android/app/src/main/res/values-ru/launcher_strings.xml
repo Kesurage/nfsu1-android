@@ -11,4 +11,17 @@
     <string name="port_credits_title">Android-порт</string>
     <string name="port_credits_close">Закрыть</string>
     <string name="port_credits_body">Автор Android-порта: &lt;a href="https://github.com/cherepavel"&gt;cherepavel&lt;/a&gt;&lt;br&gt;&lt;a href="https://github.com/cherepavel/nfsu1-android/commit/%2$s"&gt;Билд %1$s&lt;/a&gt;&lt;br&gt;Репозиторий: &lt;a href="https://github.com/cherepavel/nfsu1-android"&gt;nfsu1-android&lt;/a&gt;&lt;br&gt;&lt;br&gt;Основано на Nintendo Switch порте от &lt;a href="https://github.com/antoxa2584x"&gt;antoxa2584x&lt;/a&gt;&lt;br&gt;&lt;a href="https://github.com/antoxa2584x/nfsu1-sw"&gt;nfsu1-sw&lt;/a&gt;</string>
+
+    <string name="graphics_settings">СОВМЕСТИМОСТЬ ГРАФИКИ</string>
+    <string name="graphics_settings_title">Совместимость графики</string>
+    <string name="graphics_settings_present_mode">Доставка кадров (режим показа)</string>
+    <string name="graphics_settings_mode_safe">Безопасно — FIFO (исправляет чёрный экран на Mali/Helio)</string>
+    <string name="graphics_settings_mode_immediate">Быстро — IMMEDIATE (старое поведение, возможен чёрный экран)</string>
+    <string name="graphics_settings_mode_relaxed">Плавно — FIFO_RELAXED</string>
+    <string name="graphics_settings_prerotate">Поворот экрана (предповорот)</string>
+    <string name="graphics_settings_prerotate_off">Безопасно — поворот композитором (рекомендуется на Mali/Helio)</string>
+    <string name="graphics_settings_prerotate_on">Нативно — повот на GPU (старое поведение)</string>
+    <string name="graphics_settings_save">Сохранить</string>
+    <string name="graphics_settings_save_failed">Не удалось сохранить настройки</string>
+    <string name="graphics_settings_hint">Если игра звучит, но экран чёрный — держите безопасные пункты и используйте «Перезапуск экрана» (громкость вниз) в игре.</string>
 </resources>

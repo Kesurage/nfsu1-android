@@ -33,13 +33,15 @@ int main(void)
         VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_FIFO_RELAXED_KHR
     };
 
-    /* Tiler GPU (Mali/PowerVR/VideoCore, policy 0): never IMMEDIATE.
-     * MAILBOX is the best available; plain FIFO when it is not. */
+    /* Tiler GPU (Mali/PowerVR/VideoCore, policy 0): plain FIFO always.
+     * Devices on these drivers showed MAILBOX and IMMEDIATE alike present
+     * "successfully" while the display never receives a frame, so no
+     * non-FIFO mode is trusted under the default policy. */
     assert(present_mode_select(0, 1, fifo_mailbox_relaxed_immediate, 4)
-        == VK_PRESENT_MODE_MAILBOX_KHR);
+        == VK_PRESENT_MODE_FIFO_KHR);
     assert(present_mode_select(0, 1, fifo_immediate, 2) == VK_PRESENT_MODE_FIFO_KHR);
     assert(present_mode_select(0, 1, fifo_only, 1) == VK_PRESENT_MODE_FIFO_KHR);
-    assert(present_mode_select(0, 1, fifo_mailbox, 2) == VK_PRESENT_MODE_MAILBOX_KHR);
+    assert(present_mode_select(0, 1, fifo_mailbox, 2) == VK_PRESENT_MODE_FIFO_KHR);
     assert(present_mode_select(0, 1, fifo_relaxed, 2) == VK_PRESENT_MODE_FIFO_KHR);
 
     /* Non-tiler GPU (policy 0): previous behavior, IMMEDIATE first. */
@@ -53,15 +55,18 @@ int main(void)
         == VK_PRESENT_MODE_IMMEDIATE_KHR);
     assert(present_mode_select(1, 1, fifo_immediate, 2) == VK_PRESENT_MODE_IMMEDIATE_KHR);
     assert(present_mode_select(1, 1, fifo_only, 1) == VK_PRESENT_MODE_FIFO_KHR);
+    assert(present_mode_select(1, 1, fifo_mailbox, 2) == VK_PRESENT_MODE_MAILBOX_KHR);
 
-    /* Policy 2 prefers FIFO_RELAXED; MAILBOX still beats plain FIFO when
-     * relaxed is unavailable (mode remains FIFO after the relaxed probe). */
+    /* Policy 2 prefers FIFO_RELAXED; on a tiler GPU relaxed is still the
+     * one sanctioned non-FIFO mode (explicit user choice), plain FIFO
+     * otherwise. Non-tilers keep MAILBOX after relaxed. */
     assert(present_mode_select(2, 1, fifo_relaxed, 2) == VK_PRESENT_MODE_FIFO_RELAXED_KHR);
     assert(present_mode_select(2, 1, fifo_mailbox_relaxed_immediate, 4)
         == VK_PRESENT_MODE_FIFO_RELAXED_KHR);
-    assert(present_mode_select(2, 1, fifo_mailbox, 2) == VK_PRESENT_MODE_MAILBOX_KHR);
+    assert(present_mode_select(2, 1, fifo_mailbox, 2) == VK_PRESENT_MODE_FIFO_KHR);
     assert(present_mode_select(2, 1, fifo_only, 1) == VK_PRESENT_MODE_FIFO_KHR);
+    assert(present_mode_select(2, 0, fifo_mailbox, 2) == VK_PRESENT_MODE_MAILBOX_KHR);
 
-    puts("Vulkan present-mode policy: tiler-safe default, forced/relaxed overrides: PASS");
+    puts("Vulkan present-mode policy: FIFO-only tiler default, forced/relaxed overrides: PASS");
     return 0;
 }

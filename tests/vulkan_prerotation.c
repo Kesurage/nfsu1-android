@@ -33,7 +33,9 @@ static void shader(void)
 }
 int main(int argc,char **argv)
 {
-    assert(present_rotation_requested(""));
+    /* Prerotation is off by default now (the tiler black-screen suspects are
+     * pre-rotated swapchains); explicit "1" re-enables it for comparisons. */
+    assert(!present_rotation_requested(""));
     assert(present_rotation_requested("1"));
     assert(!present_rotation_requested("0"));
     assert(!present_rotation_requested("invalid"));

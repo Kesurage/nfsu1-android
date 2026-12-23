@@ -41,6 +41,12 @@
                     android:background="@drawable/launcher_button" android:backgroundTint="@null" android:textColor="#10242C"
                     android:text="@string/launcher_choose" android:textAllCaps="false"
                     android:textSize="16sp" android:textStyle="bold" />
+                <Button android:id="@+id/graphics_settings"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:minHeight="48dp"
+                    android:background="@drawable/launcher_button" android:backgroundTint="@null" android:textColor="#10242C"
+                    android:text="@string/graphics_settings" android:textAllCaps="false"
+                    android:textSize="14sp" android:textStyle="bold" />
             </LinearLayout>
             <TextView android:id="@+id/launcher_credits"
                 android:layout_width="match_parent" android:layout_height="wrap_content"

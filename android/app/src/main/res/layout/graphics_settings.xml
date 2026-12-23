@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="8dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/graphics_settings_present_mode"
+            android:textStyle="bold" android:paddingTop="8dp" />
+        <RadioGroup android:id="@+id/present_mode_group"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <RadioButton android:id="@+id/present_mode_safe" android:tag="0"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/graphics_settings_mode_safe" />
+            <RadioButton android:id="@+id/present_mode_immediate" android:tag="1"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/graphics_settings_mode_immediate" />
+            <RadioButton android:id="@+id/present_mode_relaxed" android:tag="2"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/graphics_settings_mode_relaxed" />
+        </RadioGroup>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/graphics_settings_prerotate"
+            android:textStyle="bold" android:paddingTop="16dp" />
+        <RadioGroup android:id="@+id/prerotate_group"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <RadioButton android:id="@+id/prerotate_off" android:tag="0"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/graphics_settings_prerotate_off" />
+            <RadioButton android:id="@+id/prerotate_on" android:tag="1"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/graphics_settings_prerotate_on" />
+        </RadioGroup>
+    </LinearLayout>
+</ScrollView>

@@ -160,6 +160,7 @@ static PFN_vkCmdSetStencilOp          p_stencil_op;
 static VkSurfaceKHR   s_surface;
 static VkSwapchainKHR s_swapchain;
 #ifdef __ANDROID__
+#include "nv2a_vk_diag.h"
 typedef enum AndroidPresentationState {
     ANDROID_PRESENT_READY,
     ANDROID_REBUILD_SWAPCHAIN,
@@ -173,6 +174,10 @@ static VkFormat       s_sc_format;
 static VkExtent2D     s_sc_extent;
 static VkExtent2D     s_sc_logical_extent;
 static uint32_t       s_sc_rotation;
+#ifdef __ANDROID__
+static VkPresentModeKHR s_sc_mode;
+static pthread_mutex_t s_diag_gpu_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
 #include "nv2a_vk_prerotation.h"
 #ifdef __ANDROID__
 #include "nv2a_vk_present_mode.h"
@@ -186,6 +191,11 @@ static int s_android_present_mode;
  * chain is dead, not pacing: rebuild after this many consecutive misses. */
 static uint32_t s_android_acquire_misses;
 static uint32_t s_android_presented_frames;
+/* Presentation diagnostics for the Android overlay: the renderer counts
+ * every step so the Java side can show "draws ok / presents ok / display
+ * never confirmed" over a black surface, with no logcat or adb access. */
+static Nv2aPresentDiag s_diag;
+static char s_diag_gpu[256];
 #endif
 static uint32_t       s_sc_count;
 static VkImage        s_sc_images[8];
@@ -2772,11 +2782,17 @@ static int create_swapchain(void)
      * Helio Mali builds) report IMMEDIATE while delivering frames that never
      * reach the display when the swapchain is also pre-rotated: the game
      * keeps running (audio, input) behind a black screen. See
-     * nv2a_vk_present_mode.h; the choice is logged at startup. */
+     * nv2a_vk_present_mode.h; the choice is logged at startup.
+     * NFSU_VK_PRESENT_MODE (from the in-app settings file, no adb needed)
+     * outranks the debug.nfsu.present_mode property. */
     {
         char property[PROP_VALUE_MAX] = {0};
-        __system_property_get("debug.nfsu.present_mode", property);
-        s_android_present_mode = present_mode_policy(property);
+        const char *setting = getenv("NFSU_VK_PRESENT_MODE");
+        if (!setting || !*setting)
+            __system_property_get("debug.nfsu.present_mode", property);
+        s_android_present_mode = present_mode_policy(setting && *setting ? setting : property);
+        NFS_LOG_INFO("graphics", "[VKPRES] present-mode setting source: %s\n",
+            setting && *setting ? "settings file" : "system property/default");
     }
     {
         int tiler_gpu = 0;
@@ -2789,6 +2805,11 @@ static int create_swapchain(void)
             || present_pp.vendorID == 0x13B6 || present_pp.vendorID == 0x1010)
             tiler_gpu = 1;
         mode = present_mode_select(s_android_present_mode, tiler_gpu, modes, nm);
+        s_sc_mode = mode;
+        pthread_mutex_lock(&s_diag_gpu_mutex);
+        snprintf(s_diag_gpu, sizeof s_diag_gpu, "%s (%04X:%04X)",
+                 name, present_pp.vendorID, present_pp.deviceID);
+        pthread_mutex_unlock(&s_diag_gpu_mutex);
         NFS_LOG_INFO("graphics", "[VKPRES] policy=%d tiler_gpu=%d mode=%u of %u\n",
             s_android_present_mode, tiler_gpu, mode, nm);
     }
@@ -2821,9 +2842,15 @@ static int create_swapchain(void)
     if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
         ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     if (s_android_prerotate < 0) {
+        /* NFSU_VK_PREROTATE (in-app settings file, no adb) outranks the
+         * debug.nfsu.prerotate property. */
         char property[PROP_VALUE_MAX] = {0};
-        __system_property_get("debug.nfsu.prerotate", property);
-        s_android_prerotate = present_rotation_requested(property);
+        const char *setting = getenv("NFSU_VK_PREROTATE");
+        if (!setting || !*setting)
+            __system_property_get("debug.nfsu.prerotate", property);
+        s_android_prerotate = present_rotation_requested(setting && *setting ? setting : property);
+        NFS_LOG_INFO("graphics", "[VKROT] prerotate setting source: %s value=%d\n",
+            setting && *setting ? "settings file" : "system property/default", s_android_prerotate);
     }
     if (s_android_prerotate && !s_android_prerotate_failed
         && (caps.supportedTransforms & caps.currentTransform)
@@ -2964,6 +2991,28 @@ static int android_create_surface(void)
     return create && create(s_inst, &ci, NULL, &s_surface) == VK_SUCCESS;
 }
 
+void nv2a_vk_present_diag(Nv2aPresentDiag *out)
+{
+    if (!out) return;
+    Nv2aPresentDiag d = s_diag;
+    d.generation = s_android_window.generation;
+    d.width = s_sc_extent.width;
+    d.height = s_sc_extent.height;
+    d.present_mode = s_sc_mode;
+    d.prerotate = s_sc_rotation;
+    d.inited = s_state > 0 && !s_headless;
+    d.headless = !!s_headless;
+    *out = d;
+}
+
+void nv2a_vk_present_diag_gpu(char *name, size_t capacity)
+{
+    if (!name || !capacity) return;
+    pthread_mutex_lock(&s_diag_gpu_mutex);
+    snprintf(name, capacity, "%s", s_diag_gpu);
+    pthread_mutex_unlock(&s_diag_gpu_mutex);
+}
+
 static void android_prepare_presentation(void)
 {
     for (;;) {
@@ -2988,8 +3037,10 @@ static void android_prepare_presentation(void)
             android_host_release_window(&window);
         }
         if (s_android_present == ANDROID_PRESENT_READY) return;
-        if (s_android_present == ANDROID_REBUILD_SURFACE)
+        if (s_android_present == ANDROID_REBUILD_SURFACE) {
             android_release_presentation();
+            s_diag.surface_rebuilds++;
+        }
         if (!s_surface && !android_create_surface()) {
             NFS_LOG_ERROR("graphics", "  [VK] " "Android surface creation failed\n");
             SDL_Delay(100);
@@ -2997,6 +3048,7 @@ static void android_prepare_presentation(void)
         }
         android_presentation_idle();
         if (create_swapchain()) {
+            s_diag.swapchain_rebuilds++;
             NFS_LOG_INFO("graphics", "  [VK] " "Android presentation restored: generation=%llu size=%ux%u\n",
                  (unsigned long long)s_android_window.generation,
                  s_sc_extent.width, s_sc_extent.height);
@@ -3006,6 +3058,15 @@ static void android_prepare_presentation(void)
         s_android_present = ANDROID_REBUILD_SURFACE;
         SDL_Delay(100); /* Failed driver operation; host events remain serviced. */
     }
+}
+
+/* User-triggered display recovery (the overlay's "Restart display" button):
+ * ask the next flip to rebuild the surface from the live ANativeWindow.
+ * Safe from any thread: it only sets the presentation state and wakes the
+ * host loop; the GPU thread's flip does the actual teardown/rebuild. */
+void nv2a_vk_restart_display(void)
+{
+    s_android_present = ANDROID_REBUILD_SURFACE;
 }
 #endif
 
@@ -5160,6 +5221,7 @@ static void vk_flip_impl(void)
     s_native_ui_phase = 0; /* also recover from a skipped closing marker */
     s_frame++;
 #ifdef __ANDROID__
+    s_diag.flips++;
     scene_instance_flip();
     draw_audit_flip(s_frame, s_inst_on || s_reflection_instance_mode == 1 || s_main_instance_mode == 1);
 #endif
@@ -5429,6 +5491,7 @@ static void vk_flip_impl(void)
          * after consecutive misses; a DEVICE_LOST chain is unrecoverable, so
          * release the surface and let the recovery loop recreate it. */
         if (rr == VK_TIMEOUT) {
+            s_diag.acquire_timeouts++;
             if (++s_android_acquire_misses >= 30 && !s_android_presented_frames) {
                 NFS_LOG_ERROR("graphics", "[VKPRES] %u acquire timeouts, no frame presented; rebuilding swapchain\n",
                     s_android_acquire_misses);
@@ -5437,10 +5500,12 @@ static void vk_flip_impl(void)
             }
         } else if (rr != VK_SUCCESS && rr != VK_SUBOPTIMAL_KHR
                    && rr != VK_ERROR_OUT_OF_DATE_KHR && rr != VK_ERROR_SURFACE_LOST_KHR) {
+            s_diag.acquire_errors++;
             NFS_LOG_ERROR("graphics", "[VKPRES] acquire failed: %d\n", rr);
             s_android_present = rr == VK_ERROR_DEVICE_LOST
                 ? ANDROID_REBUILD_SURFACE : ANDROID_REBUILD_SWAPCHAIN;
         } else if (rr == VK_SUCCESS || rr == VK_SUBOPTIMAL_KHR) {
+            s_diag.acquired++;
             s_android_acquire_misses = 0;
             s_android_presented_frames++;
         }
@@ -5463,6 +5528,7 @@ static void vk_flip_impl(void)
             int dw = 0, dh = 0, dx = 0, dy = 0;
             have_image = 1;
             if (s && s_drew_any) {
+                s_diag.drew++;
                 VkRect2D output = native_ui_output_rect(s);
                 dw = (int)output.extent.width; dh = (int)output.extent.height;
                 dx = output.offset.x; dy = output.offset.y;
@@ -5564,6 +5630,17 @@ static void vk_flip_impl(void)
         uint64_t perf_present = nfsu_perf_begin();
         pr = vkQueuePresentKHR(s_queue, &pi);
         nfsu_perf_end(NFSU_PERF_VK_PRESENT, perf_present);
+        s_diag.presents++;
+        if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) s_diag.presents_ok++;
+        else {
+            s_diag.present_errors++;
+            /* A present that errored never reached the compositor. Rebuilding
+             * only the swapchain keeps the same (possibly stale) surface and
+             * the same dead path; take the window's current generation and
+             * rebuild the surface from the live ANativeWindow instead. */
+            NFS_LOG_ERROR("graphics", "[VKPRES] present failed: %d; rebuilding surface\n", pr);
+            s_android_present = ANDROID_REBUILD_SURFACE;
+        }
 #ifdef __ANDROID__
         if (pr == VK_SUBOPTIMAL_KHR && s_sc_rotation) {
             static uint32_t checked;
