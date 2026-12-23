@@ -26,11 +26,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install SDK packages
         run: |
+          # ubuntu-latest runners ship a preinstalled SDK at ANDROID_HOME.
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
