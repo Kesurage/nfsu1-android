@@ -7,6 +7,13 @@
 The original Xbox (NTSC-U) release of **Need for Speed: Underground**, lifted
 instruction by instruction to C and running natively, with no emulator.
 
+**Fork note (Kesurage):** this fork adds device-targeted fixes —
+black-screen presentation recovery and default-off early submits for
+MediaTek Helio / Mali tiler GPUs (Helio G100, Mali-G57 family), and
+full-display cutout rendering for notched phones such as the Infinix
+Hot 50 4G. Details and measurement references:
+[docs/helio-g100-infinix-fixes.md](docs/helio-g100-infinix-fixes.md).
+
 </div>
 
 ## Build for Android

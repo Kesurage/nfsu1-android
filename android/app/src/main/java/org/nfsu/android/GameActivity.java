@@ -239,6 +239,13 @@ public final class GameActivity extends SDLActivity {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             window.setDecorFitsSystemWindows(false);
+            // Extend the game under the notch/punch-hole (Infinix Hot 50 4G and
+            // other cutout devices): without this the window stops at the inset
+            // and landscape shows a black band at the camera side.
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(attributes);
             WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
                 controller.setSystemBarsBehavior(

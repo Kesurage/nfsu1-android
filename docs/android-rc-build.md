@@ -34,10 +34,11 @@ than requiring users to reproduce the investigation's device properties.
 | APU diagnostic peak scans | On on Android; skip trace-only scan when trace is absent, NEON mix-bin reduction on ARM64 with FZ off | debug.nfsu.apu_peak_opt=0 restores both original scans; next process |
 | Early reflection assembly | On on Android | debug.nfsu.cube_early=0; environment override still takes precedence |
 | Scoped render-pass consumer barrier | On on Android | debug.nfsu.pass_barrier=0, live at the next poll |
-| Early-submit draw threshold | 300, unchanged | debug.nfsu.vk_kick=N, next process |
+| Early-submit draw threshold | 300; 0 (off) by default on Mali tiler GPUs | debug.nfsu.vk_kick=N, next process |
 | Output-resolution UI experiment | Off | debug.nfsu.ui_native=1, experimental |
 | Adaptive widescreen and FOV | On; native geometry at 4:3 | debug.nfsu.adaptive_wide=0; RECOMP_ADAPTIVE_WIDESCREEN takes precedence |
 | Deferred full clears | Off | existing debug.nfsu.lazy_clear experiment |
+| Swapchain present mode | MAILBOX-preferred on tiler GPUs; IMMEDIATE never auto-selected on Mali/PowerVR/VideoCore | debug.nfsu.present_mode=1 restores IMMEDIATE-first; 2 prefers FIFO_RELAXED |
 | GPU / cubemap timestamps | Off | existing gpu_profile / cube_profile opt-ins |
 | CPU performance counters | Off in ordinary play | debug.nfsu.perf=1, next process |
 | Detailed diagnostics | Off | debug.nfsu.diagnostics=1, next process |

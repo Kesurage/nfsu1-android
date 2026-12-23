@@ -1,0 +1,75 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NFSU_XBE_URL: ${{ secrets.NFSU_XBE_URL }}
+
+jobs:
+  build:
+    name: Build ARM64 debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;4.1.2"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Fetch game executable
+        run: |
+          if [ -z "$NFSU_XBE_URL" ]; then
+            echo "::error::NFSU_XBE_URL secret is not set. Add a repository secret pointing to a private HTTPS URL that downloads the NTSC-U default.xbe."
+            exit 1
+          fi
+          mkdir -p "game/Need For Speed Underground"
+          curl -fL --retry 3 -o "game/Need For Speed Underground/default.xbe" "$NFSU_XBE_URL"
+          ls -la "game/Need For Speed Underground"
+
+      - name: Build APK
+        run: ./gradlew assembleDebug -Pnfsu.registerBlock=true -Pnfsu.executorTlsArg=true --no-daemon
+
+      - name: Lint
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p artifact
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifact/
+          sha256sum artifact/app-debug.apk > artifact/app-debug.apk.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nfsu1-android-arm64-debug-${{ github.sha }}
+          path: artifact/
+          retention-days: 14
+
+      - name: Attach to release
+        if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(date +%Y.%m.%d)-$(git rev-parse --short HEAD)"
+          gh release create "$TAG" \
+            --title "NFS Underground Android $TAG" \
+            --notes "Automated debug APK build from ${{ github.sha }}. Requires your own NFS Underground (Xbox, NTSC-U) game files." \
+            artifact/app-debug.apk artifact/app-debug.apk.sha256

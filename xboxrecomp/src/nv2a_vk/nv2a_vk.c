@@ -175,7 +175,17 @@ static VkExtent2D     s_sc_logical_extent;
 static uint32_t       s_sc_rotation;
 #include "nv2a_vk_prerotation.h"
 #ifdef __ANDROID__
+#include "nv2a_vk_present_mode.h"
 static int s_android_prerotate = -1, s_android_prerotate_failed;
+/* debug.nfsu.present_mode selects the swapchain present mode policy:
+ * 0 (default) never auto-selects IMMEDIATE on tiler GPUs after
+ * broken-immediate devices showed a running-audio black screen; 1 forces the
+ * previous IMMEDIATE-first policy; 2 prefers FIFO_RELAXED. Startup-only. */
+static int s_android_present_mode;
+/* Repeated acquire timeouts/errors with no image presented at all mean the
+ * chain is dead, not pacing: rebuild after this many consecutive misses. */
+static uint32_t s_android_acquire_misses;
+static uint32_t s_android_presented_frames;
 #endif
 static uint32_t       s_sc_count;
 static VkImage        s_sc_images[8];
@@ -2755,12 +2765,41 @@ static int create_swapchain(void)
             ci.imageColorSpace = fmts[i].colorSpace;
             break;
         }
+#ifdef __ANDROID__
+    /* The game paces itself (vblank emulation): presenting must not block it.
+     * IMMEDIATE was selected first because the Switch's nvnflinger composes
+     * it without tearing, but several Android drivers (seen on MediaTek
+     * Helio Mali builds) report IMMEDIATE while delivering frames that never
+     * reach the display when the swapchain is also pre-rotated: the game
+     * keeps running (audio, input) behind a black screen. See
+     * nv2a_vk_present_mode.h; the choice is logged at startup. */
+    {
+        char property[PROP_VALUE_MAX] = {0};
+        __system_property_get("debug.nfsu.present_mode", property);
+        s_android_present_mode = present_mode_policy(property);
+    }
+    {
+        int tiler_gpu = 0;
+        char name[256] = {0};
+        VkPhysicalDeviceProperties present_pp;
+        vkGetPhysicalDeviceProperties(s_pd, &present_pp);
+        memcpy(name, present_pp.deviceName, strnlen(present_pp.deviceName, sizeof name - 1));
+        if (strstr(name, "Mali") || strstr(name, "mali")
+            || strstr(name, "PowerVR") || strstr(name, "VideoCore")
+            || present_pp.vendorID == 0x13B6 || present_pp.vendorID == 0x1010)
+            tiler_gpu = 1;
+        mode = present_mode_select(s_android_present_mode, tiler_gpu, modes, nm);
+        NFS_LOG_INFO("graphics", "[VKPRES] policy=%d tiler_gpu=%d mode=%u of %u\n",
+            s_android_present_mode, tiler_gpu, mode, nm);
+    }
+#else
     /* The game paces itself (vblank emulation): presenting must not block
      * it. Horizon's immediate mode does not tear (nvnflinger composes). */
     for (i = 0; i < nm; i++)
         if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = modes[i];
     for (i = 0; i < nm && mode == VK_PRESENT_MODE_FIFO_KHR; i++)
         if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) mode = modes[i];
+#endif
     s_sc_extent = caps.currentExtent;
     if (s_sc_extent.width == 0xFFFFFFFFu) {
         s_sc_extent.width = 1280;
@@ -2835,6 +2874,10 @@ static int create_swapchain(void)
         if (s_swapchain)
             vkDestroySwapchainKHR(s_dev, s_swapchain, NULL);
         s_swapchain = sc;
+#ifdef __ANDROID__
+        s_android_acquire_misses = 0;
+        s_android_presented_frames = 0;
+#endif
     }
     s_sc_count = 8;
     result = vkGetSwapchainImagesKHR(s_dev, s_swapchain, &s_sc_count, s_sc_images);
@@ -5376,6 +5419,32 @@ static void vk_flip_impl(void)
 #endif
                                             s_f->acquired, VK_NULL_HANDLE, &idx);
         nfsu_perf_end(NFSU_PERF_VK_ACQUIRE, perf_acquire);
+#ifdef __ANDROID__
+        /* A bounded acquire that times out is pacing, not failure: the pause
+         * race above bounds the wait so the next flip can service its event.
+         * But repeated timeouts or driver errors (device lost and friends)
+         * with nothing ever presented mean the chain is dead. Some
+         * MediaTek/Mali drivers get there without reporting OUT_OF_DATE:
+         * the game keeps running behind a black screen. Rebuild the chain
+         * after consecutive misses; a DEVICE_LOST chain is unrecoverable, so
+         * release the surface and let the recovery loop recreate it. */
+        if (rr == VK_TIMEOUT) {
+            if (++s_android_acquire_misses >= 30 && !s_android_presented_frames) {
+                NFS_LOG_ERROR("graphics", "[VKPRES] %u acquire timeouts, no frame presented; rebuilding swapchain\n",
+                    s_android_acquire_misses);
+                s_android_present = ANDROID_REBUILD_SWAPCHAIN;
+                s_android_acquire_misses = 0;
+            }
+        } else if (rr != VK_SUCCESS && rr != VK_SUBOPTIMAL_KHR
+                   && rr != VK_ERROR_OUT_OF_DATE_KHR && rr != VK_ERROR_SURFACE_LOST_KHR) {
+            NFS_LOG_ERROR("graphics", "[VKPRES] acquire failed: %d\n", rr);
+            s_android_present = rr == VK_ERROR_DEVICE_LOST
+                ? ANDROID_REBUILD_SURFACE : ANDROID_REBUILD_SWAPCHAIN;
+        } else if (rr == VK_SUCCESS || rr == VK_SUBOPTIMAL_KHR) {
+            s_android_acquire_misses = 0;
+            s_android_presented_frames++;
+        }
+#endif
         if (rr == VK_ERROR_OUT_OF_DATE_KHR || rr == VK_ERROR_SURFACE_LOST_KHR) {
 #ifdef __ANDROID__
             NFS_LOG_DEBUG("graphics", "  [VK] " "Android acquire requires presentation rebuild: %d\n", rr);

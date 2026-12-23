@@ -41,6 +41,32 @@ static void flush_frame_wait(void)
 
 static int s_kick_n = -1;
 
+/* MediaTek/Mali tiler GPUs pay for every extra vkQueueSubmit: on the Poco
+ * Mali-G57 menu measurement (docs/poco-gpu-menu.md), disabling early submits
+ * cut the combined queue interval from 11.54 ms to 6.60 ms with an identical
+ * recorded workload (passes, barriers, blits and draws unchanged). Default
+ * to 0 (off) on Mali devices, 300 elsewhere; the property/env override
+ * applies to both. The Helio G100's Mali-G57 is the same GPU family.
+ * Read once per process; the renderer thread runs after ready() picked
+ * s_pd, and kick_due runs after the renderer thread started. */
+static int android_tiler_gpu(void)
+{
+#ifdef __ANDROID__
+    static int tiler = -1;
+    if (tiler < 0) {
+        VkPhysicalDeviceProperties props;
+        char name[256] = {0};
+        memset(&props, 0, sizeof props);
+        vkGetPhysicalDeviceProperties(s_pd, &props);
+        memcpy(name, props.deviceName, strnlen(props.deviceName, sizeof name - 1));
+        tiler = strstr(name, "Mali") || strstr(name, "mali") ? 1 : 0;
+    }
+    return tiler;
+#else
+    return 0;
+#endif
+}
+
 static int kick_due(int mid_pass)
 {
     if (s_kick_n < 0) {
@@ -56,6 +82,9 @@ static int kick_due(int mid_pass)
             long n = strtol(e, &end, 10);
             if (!*end && n >= 0 && n <= 1000000)
                 s_kick_n = (int)n;
+        } else if (android_tiler_gpu()) {
+            s_kick_n = 0;
+            NFS_LOG_INFO("graphics", "  [VK] " "Mali tiler GPU: early submits default off\n");
         }
         NFS_LOG_INFO("graphics", "  [VK] " "early submits: threshold %d draws (0 = off)\n", s_kick_n);
     }
